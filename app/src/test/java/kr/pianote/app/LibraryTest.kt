@@ -39,16 +39,23 @@ class LibraryTest {
         assertEquals(setOf(1,2), a.toggleMark().marks)
         assertTrue(a.seek(2).toggleMark().marks.isEmpty())
     }
-    @Test fun leftAndTapGoForwardRightGoesBack() {
-        assertEquals(1, turnDelta(0f,0f,2f,false,false))
-        assertEquals(-1, turnDelta(57f,-3f,57f,false,false))
-        assertEquals(1, turnDelta(-59f,3f,59f,false,false))
-        assertEquals(1, turnDelta(1f,0f,1f,false,true))
+    @Test fun tapAdvancesWithoutSlidingEvenWhenZoomed() {
+        assertEquals(PageTurn(1, 0), pageTurn(0f,0f,2f,false,false))
+        assertEquals(PageTurn(1, 0), pageTurn(1f,0f,10f,false,true))
+    }
+    @Test fun swipesKeepDirectionAndFinishWithin150Millis() {
+        val back = requireNotNull(pageTurn(57f,-3f,57f,false,false))
+        val forward = requireNotNull(pageTurn(-59f,3f,59f,false,false))
+        assertEquals(-1, back.delta)
+        assertEquals(1, forward.delta)
+        assertTrue(back.slideMillis in 1..150)
+        assertTrue(forward.slideMillis in 1..150)
     }
     @Test fun accidentalGesturesDoNotTurn() {
-        assertEquals(0, turnDelta(50f,70f,86f,false,false))
-        assertEquals(0, turnDelta(85f,0f,85f,true,false))
-        assertEquals(0, turnDelta(80f,0f,80f,false,true))
-        assertEquals(0, turnDelta(0f,0f,63f,false,false))
+        assertNull(pageTurn(50f,70f,86f,false,false))
+        assertNull(pageTurn(85f,0f,85f,true,false))
+        assertNull(pageTurn(80f,0f,80f,false,true))
+        assertNull(pageTurn(0f,0f,63f,false,false))
+        assertNull(pageTurn(0f,0f,1f,true,false))
     }
 }

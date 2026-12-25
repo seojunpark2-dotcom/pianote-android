@@ -36,11 +36,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.*
 
-private class Sheet(val bitmap: ImageBitmap, val ink: InkPage)
+private const val DEFAULT_SLIDE_MILLIS = 310
+private class Sheet(val bitmap: ImageBitmap, val ink: InkPage, val slideMillis: Int)
 
 @Composable
 fun Reader(entry: Score, model: PianoModel, window: Window) {
     var position by rememberSaveable(entry.id) { mutableIntStateOf(entry.page) }
+    var slideMillis by remember { mutableIntStateOf(0) }
     val score = entry.seek(position)
     var full by rememberSaveable { mutableStateOf(false) }
     var writing by rememberSaveable { mutableStateOf(false) }
@@ -57,15 +59,16 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
         offset = Offset.Zero
     }
     fun update(change: (Score) -> Score) = model.edit { it.change(score.id, change) }
-    fun jump(page: Int) {
+    fun jump(page: Int, duration: Int = DEFAULT_SLIDE_MILLIS) {
         if (page !in 1..score.pages) return
+        slideMillis = duration
         position = page
         setScale(1f)
         update { it.seek(page) }
     }
-    fun turn(delta: Int) {
+    fun turn(delta: Int, duration: Int = DEFAULT_SLIDE_MILLIS) {
         val next = position + delta
-        if (next in 1..score.pages) jump(next)
+        if (next in 1..score.pages) jump(next, duration)
         else model.message(if (delta > 0) "마지막 장이에요" else "첫 장이에요")
     }
     BackHandler { if (writing) writing = false else if (full) full = false else model.close() }
@@ -137,6 +140,8 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
             val serial = remember { Mutex() }
             var problem by remember { mutableStateOf(false) }
             var retry by remember { mutableIntStateOf(0) }
+            var transitionId by remember { mutableIntStateOf(0) }
+            val requestedSlide = slideMillis
             LaunchedEffect(score.page, side, retry) {
                 problem = false
                 try {
@@ -145,7 +150,9 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
                             model.store.render(score,score.page,side).asImageBitmap()
                         }
                     }
-                    sheet = Sheet(bitmap, active ?: InkPage.load(model.store, score.id, score.page))
+                    sheet = Sheet(bitmap, active ?: InkPage.load(model.store, score.id, score.page), requestedSlide)
+                    // A tap must also discard any outgoing page from an unfinished swipe.
+                    if (requestedSlide == 0) transitionId++
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -163,23 +170,26 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
                 val maxY = max(0f, (visibleH * scale - h)/2)
                 return Offset(point.x.coerceIn(-maxX, maxX),point.y.coerceIn(-maxY,maxY))
             }
-            val transition = updateTransition(visible, label = "페이지 전환")
-            val moving = transition.isRunning || transition.currentState != visible
-            if (visible != null) {
+            val moving = if (visible != null) key(transitionId) {
+                val transition = updateTransition(visible, label = "페이지 전환")
                 transition.AnimatedContent(modifier = Modifier.fillMaxSize(),
-                    contentKey = { it?.ink?.number }, transitionSpec = {
-                        if (initialState == null) return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
-                        val direction = if ((targetState?.ink?.number ?: 0) > (initialState?.ink?.number ?: 0)) 1 else -1
-                        slideInHorizontally(tween(310)) { it * direction } togetherWith
-                            slideOutHorizontally(tween(310)) { -it * direction }
+                    contentKey = { it.ink.number }, transitionSpec = {
+                        val direction = if (targetState.ink.number > initialState.ink.number) 1 else -1
+                        val duration = targetState.slideMillis
+                        slideInHorizontally(tween(duration)) { it * direction } togetherWith
+                            slideOutHorizontally(tween(duration)) { -it * direction }
                     }) { frame ->
                     val translation = bound(offset,zoom)
-                    if (frame != null) InkSheet(frame.bitmap, frame.ink, zoom, translation.x, translation.y)
+                    InkSheet(frame.bitmap, frame.ink, zoom, translation.x, translation.y)
                 }
-            } else if (!problem) CircularProgressIndicator()
+                transition.isRunning || transition.currentState != visible
+            } else {
+                if (!problem) CircularProgressIndicator()
+                false
+            }
             Box(Modifier.matchParentSize().semantics {
                 contentDescription = "${score.title}, ${score.pages}쪽 중 ${displayedPage}쪽"
-                onClick("다음 장") { turn(1); true }
+                onClick("다음 장") { turn(1, 0); true }
                 onLongClick("전체 화면 전환") { writing = false; full = !full; true }
                 customActions = listOf(CustomAccessibilityAction("이전 장") { turn(-1); true })
             }.pointerInput(w,h,image,full,writing,active,writing && moving) {
@@ -226,8 +236,8 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
                         } else if (!multi && maxDistance <= 10 && duration >= 500L) {
                             full = !full
                         } else {
-                            val delta = turnDelta(moved.x / density, moved.y / density, maxDistance, multi, enlarged)
-                            if (delta != 0) turn(delta)
+                            pageTurn(moved.x / density, moved.y / density, maxDistance, multi, enlarged)
+                                ?.let { turn(it.delta, it.slideMillis) }
                         }
                     } finally {
                         if (draw) active?.cancel()

@@ -55,11 +55,12 @@ data class Library(
     )
 }
 
+data class PageTurn(val delta: Int, val slideMillis: Int)
+
 // Distances are in dp. A drag that returns to its starting point is not a tap.
-fun turnDelta(dx: Float, dy: Float, maxDistance: Float, multi: Boolean, zoomed: Boolean): Int = when {
-    multi -> 0
-    maxDistance <= 10f -> 1
-    zoomed || abs(dx) < 36f || abs(dx) <= abs(dy) * 1.25f -> 0
-    dx < 0 -> 1
-    else -> -1
+fun pageTurn(dx: Float, dy: Float, maxDistance: Float, multi: Boolean, zoomed: Boolean): PageTurn? = when {
+    multi -> null
+    maxDistance <= 10f -> PageTurn(1, 0)
+    zoomed || abs(dx) < 36f || abs(dx) <= abs(dy) * 1.25f -> null
+    else -> PageTurn(if (dx < 0) 1 else -1, 120)
 }
