@@ -1,8 +1,10 @@
-[**피아노트 v1.0.0 APK 다운로드**](https://github.com/seojunpark2-dotcom/pianote-android/releases/download/v1.0.0/%ED%94%BC%EC%95%84%EB%85%B8%ED%8A%B8%20-%201.0.0.apk)
+[**피아노트 v1.0.0 APK 다운로드**](https://github.com/seojunpark2-dotcom/pianote-android/releases/download/v1.0.0/Pianote-1.0.0.apk)
 
 # 피아노트
 
 흰색과 보라색으로 디자인한 Android용 피아노 PDF 악보 보관함입니다. 연주할 때 화면 어느 쪽을 눌러도 다음 장을 볼 수 있습니다.
+
+<img src="docs/shelf.png" width="300" alt="피아노트 보관함과 연습곡 폴더, 이어서 보기 화면">
 
 ## 설치
 
