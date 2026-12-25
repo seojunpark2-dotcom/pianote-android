@@ -1,4 +1,4 @@
-[**피아노트 v1.1.0 APK 다운로드**](https://github.com/seojunpark2-dotcom/pianote-android/releases/download/v1.1.0/Pianote-1.1.0.apk)
+[**피아노트 v1.1.1 APK 다운로드**](https://github.com/seojunpark2-dotcom/pianote-android/releases/download/v1.1.1/Pianote-1.1.1.apk)
 
 # 피아노트
 
@@ -8,7 +8,7 @@
 
 ## 설치
 
-Android 8.0 이상에서 위 APK를 내려받아 여세요. 기기에서 요청하면 다운로드에 사용한 앱에 한해 설치를 허용하세요. 설치 후에는 해당 권한을 다시 꺼도 됩니다. [릴리스와 SHA256 확인 파일](https://github.com/seojunpark2-dotcom/pianote-android/releases/tag/v1.1.0)도 제공됩니다.
+Android 8.0 이상에서 위 APK를 내려받아 여세요. 기존 사용자는 앱을 삭제하지 않고 업데이트하세요. 기기에서 요청하면 다운로드에 사용한 앱에 한해 설치를 허용하세요. 설치 후에는 해당 권한을 다시 꺼도 됩니다. [릴리스와 SHA256 확인 파일](https://github.com/seojunpark2-dotcom/pianote-android/releases/tag/v1.1.1)도 제공됩니다.
 
 ## 악보 정리
 
@@ -27,7 +27,7 @@ Android 8.0 이상에서 위 APK를 내려받아 여세요. 기기에서 요청�
 
 | 동작 | 결과 |
 | --- | --- |
-| 악보 또는 여백 한 번 누르기 | 다음 장 |
+| 악보 또는 여백 한 번 누르기 | 슬라이드 없이 바로 다음 장 |
 | 오른쪽으로 밀기 | 이전 장 |
 | 왼쪽으로 밀기 | 다음 장 |
 | 두 손가락 벌리기 또는 모으기 | 확대 또는 축소 |
