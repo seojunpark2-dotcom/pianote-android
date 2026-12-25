@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+build/
+out/
+.serena/
+.superpowers/
+docs/work/
+*.log
