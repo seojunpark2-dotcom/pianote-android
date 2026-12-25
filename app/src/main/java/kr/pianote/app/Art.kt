@@ -24,6 +24,9 @@ val folderColors = listOf(Violet, Color(0xFF278FCA), Color(0xFFE6864A),
     Color(0xFF1BA583), Color(0xFFDE618F), Color(0xFF6376D6))
 
 enum class Glyph(val d: String) {
+    Marker("M5 17L15 3l6 5 -10 13 -6 -4ZM4 17l-2 4h8M10 11l6 5"),
+    Eraser("M3 13L13 3l8 8 -10 10H8l-5 -5Q2 14 3 13M7 9l8 8M10 21h11"),
+    Undo("M9 4L3 10l6 6M3 10h11a7 7 0 0 1 7 7v3"),
     Library("M4 4v16M9 4v16M14 5l4 -1 3.5 15 -4 1Z"),
     Star("M12 2.6l3 6.1 6.8 1 -4.9 4.8 1.15 6.7L12 18l-6.05 3.2 1.15 -6.7 -4.9 -4.8 6.8 -1Z"),
     History("M3 4v5h5M3.4 9a9 9 0 1 1 -.1 5.8M12 7v5l3.5 2"),

@@ -39,10 +39,10 @@ class LibraryTest {
         assertEquals(setOf(1,2), a.toggleMark().marks)
         assertTrue(a.seek(2).toggleMark().marks.isEmpty())
     }
-    @Test fun rightAndTapGoForward() {
+    @Test fun leftAndTapGoForwardRightGoesBack() {
         assertEquals(1, turnDelta(0f,0f,2f,false,false))
-        assertEquals(1, turnDelta(57f,-3f,57f,false,false))
-        assertEquals(-1, turnDelta(-59f,3f,59f,false,false))
+        assertEquals(-1, turnDelta(57f,-3f,57f,false,false))
+        assertEquals(1, turnDelta(-59f,3f,59f,false,false))
         assertEquals(1, turnDelta(1f,0f,1f,false,true))
     }
     @Test fun accidentalGesturesDoNotTurn() {

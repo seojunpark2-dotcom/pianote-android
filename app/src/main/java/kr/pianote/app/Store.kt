@@ -44,6 +44,8 @@ class Store(private val dir: File) {
         val library = read()
         val ids = library.scores.mapTo(hashSetOf()) { it.id }
         dir.listFiles()?.forEach { file ->
+            if (file.name.matches(Regex("""[^.]+\.\d+\.ink(\.new|\.bak)?""")) &&
+                file.name.substringBefore('.') !in ids) file.delete()
             if ((file.extension == "pdf" || file.extension == "jpg") && file.nameWithoutExtension !in ids) {
                 file.delete()
             }
@@ -140,7 +142,52 @@ class Store(private val dir: File) {
         }
     }
 
+    private fun ink(id: String, page: Int) = AtomicFile(File(dir, "$id.$page.ink"))
+    val unsaved = java.util.concurrent.ConcurrentHashMap<Pair<String,Int>, List<Trace>>()
+
+    @Synchronized
+    fun readInk(id: String, page: Int): List<Trace> {
+        val file = ink(id, page)
+        if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return emptyList()
+        return file.openRead().buffered().let { java.io.DataInputStream(it) }.use { input ->
+            check(input.readInt() == 1)
+            List(input.readInt().also { require(it in 0..input.available()/20) }) {
+                Trace(input.readInt(), input.readFloat(), List(input.readInt().also { require(it in 1..input.available()/8) }) {
+                    Dot(input.readFloat(), input.readFloat())
+                })
+            }
+        }
+    }
+
+    @Synchronized
+    fun writeInk(id: String, page: Int, lines: List<Trace>) {
+        if (!File(dir, "$id.pdf").isFile) return
+        val file = ink(id, page)
+        val stream = file.startWrite()
+        try {
+            val out = java.io.DataOutputStream(stream.buffered())
+            out.writeInt(1)
+            out.writeInt(lines.size)
+            lines.forEach { line ->
+                out.writeInt(line.color)
+                out.writeFloat(line.width)
+                out.writeInt(line.points.size)
+                line.points.forEach { out.writeFloat(it.x); out.writeFloat(it.y) }
+            }
+            out.flush()
+            stream.fd.sync()
+            file.finishWrite(stream)
+        } catch (e: Exception) {
+            file.failWrite(stream)
+            throw e
+        }
+    }
+
+    @Synchronized
     fun delete(score: Score) {
+        unsaved.keys.removeIf { it.first == score.id }
+        dir.listFiles()?.filter { it.name.startsWith(score.id + ".") && ".ink" in it.name }
+            ?.forEach { it.delete() }
         pdf(score).delete()
         cover(score).delete()
     }

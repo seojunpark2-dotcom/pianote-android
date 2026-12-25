@@ -60,6 +60,6 @@ fun turnDelta(dx: Float, dy: Float, maxDistance: Float, multi: Boolean, zoomed: 
     multi -> 0
     maxDistance <= 10f -> 1
     zoomed || abs(dx) < 36f || abs(dx) <= abs(dy) * 1.25f -> 0
-    dx > 0 -> 1
+    dx < 0 -> 1
     else -> -1
 }

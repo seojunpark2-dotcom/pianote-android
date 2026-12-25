@@ -3,6 +3,9 @@ package kr.pianote.app
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -33,11 +36,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.*
 
+private class Sheet(val bitmap: ImageBitmap, val ink: InkPage)
+
 @Composable
 fun Reader(entry: Score, model: PianoModel, window: Window) {
     var position by rememberSaveable(entry.id) { mutableIntStateOf(entry.page) }
     val score = entry.seek(position)
     var full by rememberSaveable { mutableStateOf(false) }
+    var writing by rememberSaveable { mutableStateOf(false) }
+    val pens = remember { Pens() }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    val active = sheet?.ink?.takeIf { it.number == position }
+    val displayedPage = sheet?.ink?.number ?: position
     var popup by rememberSaveable { mutableStateOf("") }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -58,7 +68,7 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
         if (next in 1..score.pages) jump(next)
         else model.message(if (delta > 0) "마지막 장이에요" else "첫 장이에요")
     }
-    BackHandler { if (full) full = false else model.close() }
+    BackHandler { if (writing) writing = false else if (full) full = false else model.close() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     DisposableEffect(window) {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -96,16 +106,27 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
                 Tool(Glyph.Back, "보관함으로") { model.close() }
                 Text(score.title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val marked = score.page in score.marks
+                val marked = displayedPage in score.marks
+                Tool(Glyph.Edit, if (writing) "필기 종료" else "필기", if (writing) Violet else Ink) {
+                    writing = !writing
+                }
                 Tool(Glyph.Mark, if (marked) "북마크 해제" else "북마크 추가",
-                    if (marked) Violet else Ink, marked) { update { it.seek(score.page).toggleMark() } }
+                    if (marked) Violet else Ink, marked) {
+                    if (active != null) update { it.seek(score.page).toggleMark() }
+                }
                 Tool(Glyph.Marks, "북마크 목록") { popup = "marks" }
                 Tool(Glyph.Full, "전체 화면") {
+                    writing = false
                     full = true
                     model.message("길게 누르면 도구가 다시 보여요")
                 }
             }
             HorizontalDivider(color = Line)
+            if (writing) InkTools(pens, active, model) { writing = false }
+            if (active?.damaged == true) Text("필기를 읽을 수 없어 이 쪽의 편집을 중지했어요")
+            if (active?.status == "다시 저장") TextButton(onClick = { active.save(model::message) }) {
+                Text("필기 저장 실패 · 다시 저장")
+            }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFF5F4F9)).clipToBounds(),
             contentAlignment = Alignment.Center) {
@@ -114,25 +135,26 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
             val limit = if (Runtime.getRuntime().maxMemory() < 240L * 1024 * 1024) 1760 else 2560
             val side = (max(w,h) * 1.55f).roundToInt().coerceIn(1100,limit)
             val serial = remember { Mutex() }
-            var current by remember(score.page) { mutableStateOf<ImageBitmap?>(null) }
             var problem by remember { mutableStateOf(false) }
             var retry by remember { mutableIntStateOf(0) }
             LaunchedEffect(score.page, side, retry) {
                 problem = false
                 try {
-                    current = serial.withLock {
+                    val bitmap = serial.withLock {
                         withContext(Dispatchers.IO) {
                             model.store.render(score,score.page,side).asImageBitmap()
                         }
                     }
+                    sheet = Sheet(bitmap, active ?: InkPage.load(model.store, score.id, score.page))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    current = null
+                    sheet = null
                     problem = true
                 }
             }
-            val image = current
+            val visible = sheet
+            val image = visible?.bitmap
             val ratio = image?.let { min(w / it.width, h / it.height) } ?: 1f
             val visibleW = (image?.width ?: 0) * ratio
             val visibleH = (image?.height ?: 0) * ratio
@@ -141,53 +163,74 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
                 val maxY = max(0f, (visibleH * scale - h)/2)
                 return Offset(point.x.coerceIn(-maxX, maxX),point.y.coerceIn(-maxY,maxY))
             }
-            if (image != null) {
-                Image(image, null, Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
-                    translationX = bound(offset,zoom).x
-                    translationY = bound(offset,zoom).y
-                })
+            val transition = updateTransition(visible, label = "페이지 전환")
+            val moving = transition.isRunning || transition.currentState != visible
+            if (visible != null) {
+                transition.AnimatedContent(modifier = Modifier.fillMaxSize(),
+                    contentKey = { it?.ink?.number }, transitionSpec = {
+                        if (initialState == null) return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
+                        val direction = if ((targetState?.ink?.number ?: 0) > (initialState?.ink?.number ?: 0)) 1 else -1
+                        slideInHorizontally(tween(310)) { it * direction } togetherWith
+                            slideOutHorizontally(tween(310)) { -it * direction }
+                    }) { frame ->
+                    val translation = bound(offset,zoom)
+                    if (frame != null) InkSheet(frame.bitmap, frame.ink, zoom, translation.x, translation.y)
+                }
             } else if (!problem) CircularProgressIndicator()
             Box(Modifier.matchParentSize().semantics {
-                contentDescription = "${score.title}, ${score.pages}쪽 중 ${score.page}쪽"
+                contentDescription = "${score.title}, ${score.pages}쪽 중 ${displayedPage}쪽"
                 onClick("다음 장") { turn(1); true }
-                onLongClick("전체 화면 전환") { full = !full; true }
+                onLongClick("전체 화면 전환") { writing = false; full = !full; true }
                 customActions = listOf(CustomAccessibilityAction("이전 장") { turn(-1); true })
-            }.pointerInput(w,h,image,full) {
+            }.pointerInput(w,h,image,full,writing,active,writing && moving) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    val start = down.position
-                    val enlarged = zoom > 1f
-                    var maxDistance = 0f
-                    var multi = false
-                    var moved: Offset
-                    var duration: Long
-                    do {
-                        val event = awaitPointerEvent()
-                        val point = event.changes.first()
-                        if (event.changes.any { it.isConsumed }) return@awaitEachGesture
-                        multi = multi || event.changes.size > 1
-                        moved = point.position - start
-                        maxDistance = max(maxDistance, moved.getDistance() / density)
-                        duration = point.uptimeMillis - down.uptimeMillis
-                        if (multi || enlarged) {
-                            val old = zoom
-                            val next = (old * event.calculateZoom()).coerceIn(1f,4f)
-                            val center = event.calculateCentroid(useCurrent = false)
-                            if (center.isSpecified) {
-                                val relative = center - Offset(w/2,h/2)
-                                offset = bound((offset - relative) * (next/old) + relative + event.calculatePan(),next)
-                                zoom = next
+                    if (writing && (moving || active == null || active.damaged)) return@awaitEachGesture
+                    val draw = writing
+                    val shift = bound(offset,zoom)
+                    val paper = Paper((w-visibleW*zoom)/2 + shift.x, (h-visibleH*zoom)/2 + shift.y,
+                        visibleW*zoom,visibleH*zoom)
+                    if (draw) active?.start(pens,paper.map(down.position.x, down.position.y))
+                    try {
+                        val start = down.position
+                        val enlarged = zoom > 1f
+                        var maxDistance = 0f
+                        var multi = false
+                        var moved: Offset
+                        var duration: Long
+                        do {
+                            val event = awaitPointerEvent()
+                            val point = event.changes.first()
+                            if (event.changes.any { it.isConsumed }) return@awaitEachGesture
+                            multi = multi || event.changes.size > 1
+                            moved = point.position - start
+                            maxDistance = max(maxDistance, moved.getDistance() / density)
+                            duration = point.uptimeMillis - down.uptimeMillis
+                            if (draw && !multi) {
+                                active?.append(paper.map(point.position.x,point.position.y))
+                            } else if (multi || enlarged) {
+                                if (draw) active?.cancel()
+                                val old = zoom
+                                val next = (old * event.calculateZoom()).coerceIn(1f,4f)
+                                val center = event.calculateCentroid(useCurrent = false)
+                                if (center.isSpecified) {
+                                    val relative = center - Offset(w/2,h/2)
+                                    offset = bound((offset - relative) * (next/old) + relative + event.calculatePan(),next)
+                                    zoom = next
+                                }
                             }
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                        if (writing) {
+                            if (!multi) active?.finish(model::message)
+                        } else if (!multi && maxDistance <= 10 && duration >= 500L) {
+                            full = !full
+                        } else {
+                            val delta = turnDelta(moved.x / density, moved.y / density, maxDistance, multi, enlarged)
+                            if (delta != 0) turn(delta)
                         }
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                    if (!multi && maxDistance <= 10 && duration >= 500L) {
-                        full = !full
-                    } else {
-                        val delta = turnDelta(moved.x / density, moved.y / density, maxDistance, multi, enlarged)
-                        if (delta != 0) turn(delta)
+                    } finally {
+                        if (draw) active?.cancel()
                     }
                 }
             })
@@ -200,7 +243,7 @@ fun Reader(entry: Score, model: PianoModel, window: Window) {
                 Tool(Glyph.Help,"사용법", Slate) { popup = "help" }
                 Tool(Glyph.Left,"이전 장", Violet) { turn(-1) }
                 TextButton(onClick = { popup = "page" }) {
-                    Text("${score.page} / ${score.pages}", fontSize = 16.sp, fontWeight = Bold)
+                    Text("$displayedPage / ${score.pages}", fontSize = 16.sp, fontWeight = Bold)
                 }
                 Tool(Glyph.Right,"다음 장", Violet) { turn(1) }
                 if (zoom > 1f) TextButton(onClick = { setScale(1f) }) { Text("원본") }

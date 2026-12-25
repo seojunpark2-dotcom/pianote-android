@@ -12,6 +12,36 @@ import kotlinx.coroutines.runBlocking
 class StoreTest {
     private val root = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, UUID.randomUUID().toString())
     private val store = Store(root)
+    @Test fun gesturesSaveWithoutExplicitWrite() = runBlocking {
+        File(root,"score.pdf").createNewFile()
+        suspend fun reload() = InkPage.load(store,"score",1)
+        val page = reload()
+        val pen = Pens()
+        page.start(pen,Dot(10f,10f))
+        page.append(null)
+        page.append(Dot(80f,80f))
+        page.finish { error(it) }
+        assertEquals(2,reload().lines.size)
+        pen.mode = BrushMode.Highlight
+        pen.width = 19f
+        page.start(pen,Dot(20f,50f))
+        page.finish { error(it) }
+        val highlight = reload().lines.last()
+        assertEquals(19f,highlight.width)
+        assertTrue((highlight.color ushr 24) in 80..110)
+        pen.mode = BrushMode.Erase
+        page.start(pen,Dot(20f,50f))
+        page.finish { error(it) }
+        assertEquals(2,reload().lines.size)
+        page.undo { error(it) }
+        assertEquals(highlight,reload().lines.last())
+        File(root,"score.1.ink").writeText("broken")
+        assertTrue(reload().damaged)
+        store.recover()
+        assertFalse(File(root,"score.1.ink").exists())
+        root.deleteRecursively()
+        Unit
+    }
     @Test fun privateCopySurvivesRemovalOfOriginal() {
         val original = File(root, "test.PDF")
         val document = PdfDocument()
@@ -30,6 +60,13 @@ class StoreTest {
         assertEquals("test", score.title)
         assertEquals("f", score.folder)
         val lib = Library(listOf(score.seek(3).toggleMark().rename("겨울")), listOf(Folder("f","솔로",0)))
+        val marks = listOf(Trace(0x55ffff00,12f,listOf(Dot(11f,22f), Dot(50f,60f))))
+        store.writeInk(score.id, 2, marks)
+        assertEquals(marks, Store(root).readInk(score.id, 2))
+        assertTrue(store.readInk(score.id, 1).isEmpty())
+        store.writeInk(score.id, 3, marks)
+        store.writeInk(score.id, 3, emptyList())
+        assertTrue(store.readInk(score.id, 3).isEmpty())
         store.write(lib)
         assertEquals(lib, Store(root).read())
         assertTrue(store.cover(score).isFile)
@@ -42,6 +79,7 @@ class StoreTest {
         assertFalse(orphan.exists())
         assertTrue(store.cover(score).isFile)
         store.delete(score)
+        assertTrue(store.readInk(score.id, 2).isEmpty())
         assertFalse(store.cover(score).exists())
         assertTrue(runCatching { store.render(score, 1, 800) }.isFailure)
         root.deleteRecursively()

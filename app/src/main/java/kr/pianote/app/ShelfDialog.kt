@@ -76,7 +76,7 @@ fun ShelfDialog(kind: String, lib: Library, model: PianoModel, folder: Folder?, 
     }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             when {
-                kind == "help" -> Text("악보나 여백을 한 번 누르거나 오른쪽으로 밀면 다음 장으로 넘어가요. 왼쪽으로 밀면 이전 장으로 돌아가요.\n\n두 손가락으로 확대하고 한 손가락으로 움직여 보세요. 확대 중에도 한 번 누르면 다음 장이 열려요.\n\n전체 화면에서는 길게 누르거나 뒤로 가면 도구가 다시 보여요. 마지막으로 본 쪽은 자동 저장돼요.", lineHeight = 24.sp)
+                kind == "help" -> Text("악보나 여백을 한 번 누르거나 왼쪽으로 밀면 다음 장으로 넘어가요. 오른쪽으로 밀면 이전 장으로 돌아가요.\n\n연필을 누르면 필기를 시작해요. 필기 중에는 아래쪽 화살표로 장을 넘기고 두 손가락으로 화면을 움직여요.\n\n두 손가락으로 확대하고 한 손가락으로 움직여 보세요. 읽기 모드에서는 확대 중에도 한 번 누르면 다음 장이 열려요.\n\n전체 화면에서는 길게 누르거나 뒤로 가면 도구가 다시 보여요. 마지막으로 본 쪽은 자동 저장돼요.", lineHeight = 24.sp)
                 editing -> {
                     OutlinedTextField(value = draft, onValueChange = { draft = it.take(if (kind == "rename") 160 else 40) },
                         label = { Text(if (kind == "rename") "제목" else "폴더 이름") },
